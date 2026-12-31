@@ -48,7 +48,7 @@ def choose(models, wanted=None):
     for family in ("gemma", "qwen", ""):
         names = [n for n in models if family in n.lower()]
         if names:
-            quick = [n for n in names if models[n][1] <= 9]
+            quick = [n for n in names if models[n][1] <= 6]
             return max(quick, key=lambda n: models[n][1]) if quick else min(names, key=lambda n: models[n][1])
     return None
 
@@ -65,20 +65,46 @@ def tidy(text):
     return mood, re.sub(r"\s+", " ", text).strip()
 
 
+def post(url, body):
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    return local.open(req, timeout=190)
+
+
 def ask(app, model, messages, think):
-    room = 3000 if think else 350
+    """Yield the answer piece by piece, as the model writes it."""
     if app == "ollama":
-        body = {"model": model, "messages": messages, "stream": False, "think": think, "keep_alive": "30m",
-                "options": {"num_predict": room, "temperature": 0.8}}
+        body = {"model": model, "messages": messages, "stream": True, "think": think, "keep_alive": "30m",
+                "options": {"num_predict": 3000 if think else 300, "temperature": 0.8}}
         try:
-            return call(OLLAMA + "/api/chat", body, 190)["message"]["content"]
+            r = post(OLLAMA + "/api/chat", body)
         except urllib.error.HTTPError as e:
             if e.code != 400:
                 raise
             body.pop("think")  # this model has no thinking switch
-            return call(OLLAMA + "/api/chat", body, 190)["message"]["content"]
-    body = {"model": model, "messages": messages, "max_tokens": 3000, "temperature": 0.8}
-    return call(LMSTUDIO + "/v1/chat/completions", body, 190)["choices"][0]["message"]["content"] or ""
+            r = post(OLLAMA + "/api/chat", body)
+        with r:
+            for line in r:
+                yield json.loads(line).get("message", {}).get("content", "")
+        return
+    if not think and "qwen" in model.lower():  # Qwen 3's own switch for answering right away
+        messages = messages[:-1] + [{**messages[-1], "content": messages[-1]["content"] + " /no_think"}]
+    with post(LMSTUDIO + "/v1/chat/completions", {"model": model, "messages": messages, "max_tokens": 3000,
+                                                  "temperature": 0.8, "stream": True}) as r:
+        for line in r:
+            line = line.decode("utf-8").strip()
+            if line.startswith("data:") and "[DONE]" not in line:
+                for c in json.loads(line[5:]).get("choices", [])[:1]:
+                    yield c.get("delta", {}).get("content") or ""
+
+
+def ready(raw):
+    """The part of an unfinished answer that is safe to show: no hidden thinking, no half words."""
+    if "<think>" in raw and "</think>" not in raw:
+        return ""
+    text = raw.split("</think>")[-1].lstrip()
+    if text[:1] in ("", "<") or (text[0] == "[" and "]" not in text):
+        return ""
+    return text[:max(text.rfind(" "), text.rfind("\n")) + 1]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -101,12 +127,18 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        size = int(self.headers.get("Content-Length") or 0)
+        size, started = int(self.headers.get("Content-Length") or 0), False
         # JSON only: this stops other websites from quietly using your AI
-        if self.path != "/api/chat" or size > 60000 or "application/json" not in self.headers.get("Content-Type", ""):
+        if self.path not in ("/api/chat", "/api/warm") or size > 60000 or "application/json" not in self.headers.get("Content-Type", ""):
             return self.reply(400, {"error": "bad request"})
         try:
             q = json.loads(self.rfile.read(size))
+            if self.path == "/api/warm":  # load the model early, so the first answer comes sooner
+                models = find_models()
+                model = choose(models, q.get("model") or args.model)
+                if model and models[model][0] == "ollama":
+                    call(OLLAMA + "/api/generate", {"model": model, "keep_alive": "30m"}, 190)
+                return self.reply(200, {})
             msgs = [{"role": m["role"], "content": str(m["content"])[:4000]} for m in q["messages"][-17:]
                     if m["role"] in ("user", "assistant")]
             models = find_models()
@@ -116,11 +148,30 @@ class Handler(BaseHTTPRequestHandler):
             now = "\n\nRight now: it is %s, and you are %s." % (str(q.get("time", ""))[:60], {
                 "study": "studying together", "sleep": "in bed"}.get(q.get("doing"), "hanging out"))
             system = (ROOT / "brain" / "personality.txt").read_text("utf-8") + now
-            mood, text = tidy(ask(models[model][0], model, [{"role": "system", "content": system}] + msgs, bool(q.get("think"))))
-            self.reply(200, {"mood": mood if text else "confused", "text": text or "I think so hard, I forget the answer. Ask again?"})
+            pieces = ask(models[model][0], model, [{"role": "system", "content": system}] + msgs, bool(q.get("think")))
+            raw, shown = next(pieces, ""), ""  # wait for the model before promising the phone an answer
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            started = True
+            for piece in pieces:
+                raw += piece
+                mood, text = tidy(ready(raw))
+                if text != shown:
+                    shown = text
+                    self.line({"mood": mood, "text": text})
+            mood, text = tidy(raw)
+            self.line({"mood": mood if text else "confused", "done": True,
+                       "text": text or "I think so hard, I forget the answer. Ask again?"})
         except (OSError, ValueError, KeyError, TypeError) as e:
-            print("  Brain problem:", e)
-            self.reply(502, {"error": "brain problem"})
+            print("  Brain problem:", e, flush=True)
+            if not started:
+                self.reply(502, {"error": "brain problem"})
+
+    def line(self, obj):
+        self.wfile.write(json.dumps(obj).encode() + b"\n")
+        self.wfile.flush()
 
     def log_message(self, *a):
         pass

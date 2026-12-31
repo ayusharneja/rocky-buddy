@@ -1,14 +1,16 @@
 /* What Rocky does: moods, walking, studying, sleeping and talking. */
 {
 const s={gx:0,gy:0,shut:0,t0:-99,step:0,sit:false},me={place:'floor',x:62,y:180,goal:null};
+let words=[],live=false,feet=0;
 let mood='calm',mode='hang',t=0,until=0,quiet=Date.now(),blinkAt=20,roam=90,pokes=[],pet=0,down=null,last={},studyEnd=0,typing=0,clearSay=0,busy=false;
 const pick=a=>a[Math.random()*a.length|0],load=(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch(e){return d}},keep=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch(e){}};
 
 /* ---- speaking and moods ---- */
-function speak(txt,loud=true){
- clearInterval(typing);$('live').textContent=txt;const el=$('say'),w=txt.split(/(?<=\s)/);let i=0;el.textContent='';
- const put=()=>{if(i>=w.length){clearInterval(typing);clearSay=Date.now()+5000+w.length*330;return}el.textContent+=w[i++];el.scrollTop=9999;if(loud)Sound.chirp(mood)};
- put();typing=setInterval(put,115)}
+const cut=x=>x.split(/(?<=\s)/);
+function speak(txt,loud=true,more=false){ // more = the rest of the sentence is still on its way
+ clearInterval(typing);live=more;words=cut(txt);clearSay=0;if(!more)$('live').textContent=txt;const el=$('say');let i=0;el.textContent='';
+ const put=()=>{if(i>=words.length){if(live)return;clearInterval(typing);clearSay=Date.now()+5000+words.length*330;return}el.textContent+=words[i++];el.scrollTop=9999;if(loud)Sound.chirp(mood)};
+ put();typing=setInterval(put,95)}
 function set(k,{loud=false,talk=true,hold=9}={}){
  mood=k;s.t0=t;s.shut=2;s.gx=s.gy=0;until=hold?Date.now()+hold*1e3:0;
  document.querySelectorAll('#moods button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
@@ -20,11 +22,11 @@ M.study={...M.calm,t:'Studying',eyes:'down',mouth:'flat',arms:'rest',say:['We st
 function go(place,then,x){
  if(me.place===place&&place!=='floor')return then&&then();
  if(me.place!=='floor'){me.x=L[me.place].cx;me.y=L.base+8;me.place='floor';Sound.play('thump')}
- const to=place==='floor'?[x??RW/2,L.front]:[L[place].cx,L.base+8];
+ feet=0;const to=place==='floor'?[x??RW/2,L.front]:[L[place].cx,L.base+8];
  if(calm.matches){me.x=to[0];me.y=to[1];arrive(place,then)}else me.goal={x:to[0],y:to[1],place,then}}
 function arrive(place,then){me.goal=null;s.step=0;if(place!=='floor'){me.place=place;Sound.play(place==='bed'?'thump':'page')}then&&then()}
-function walk(){const a=me.goal;if(!a)return;const dx=a.x-me.x,dy=a.y-me.y,d=Math.hypot(dx,dy);if(d<3){me.x=a.x;me.y=a.y;return arrive(a.place,a.then)}
- me.x+=dx/d*2.6;me.y+=dy/d*2.6;s.step=(t>>1)%2+1;if(t%4===0)Sound.play('step')}
+function walk(){const a=me.goal;if(!a)return;const dx=a.x-me.x,dy=a.y-me.y,d=Math.hypot(dx,dy);if(d<3.4){me.x=a.x;me.y=a.y;return arrive(a.place,a.then)}
+ me.x+=dx/d*3.4;me.y+=dy/d*3.4;feet++;s.step=(feet>>2)%2+1;if(feet%8===1)Sound.play('step')}
 
 /* ---- modes ---- */
 function hang(){mode='hang';studyEnd=0;keep('rockyStudy',0);$('hud').hidden=true;label();go('floor')}
@@ -77,7 +79,8 @@ let brain=null,chat=load('rockyChat',[]),deep=load('rockyDeep',false);
 $('t-think').setAttribute('aria-pressed',deep);
 $('t-think').onclick=()=>{deep=!deep;keep('rockyDeep',deep);$('t-think').setAttribute('aria-pressed',deep)};
 $('forget').onclick=()=>{chat=[];keep('rockyChat',chat);open('');speak('Forget what? ...Exactly.')};
-$('model').onchange=()=>keep('rockyModel',$('model').value);
+$('model').onchange=()=>{keep('rockyModel',$('model').value);post('api/warm',{model:$('model').value}).catch(()=>{})};
+const post=(url,body,signal)=>fetch(url,{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 async function findBrain(){
  try{const r=await fetch('api/status',{cache:'no-store'});brain=r.ok?await r.json():null}catch(e){brain=null}
  const ok=!!brain?.models?.length,sel=$('model'),want=load('rockyModel','');$('brainrow').hidden=!ok;
@@ -90,19 +93,23 @@ function small(q){ // things he can answer without a brain
  if(/\btime\b/i.test(q))return['calm','Is '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'.'];
  if(/^(hi|hey|hello|yo)\b/i.test(q))return['happy','Hello, hello! You talk to me! Good day.'];
  return['confused','My big brain is on your computer. Wake it up, then I answer good.']}
-$('b-talk').onclick=()=>{$('talk').hidden=false;$('bar').hidden=true;$('msg').focus();if(mode==='sleep')wakeUp();findBrain();fit()};
+$('b-talk').onclick=()=>{$('talk').hidden=false;$('bar').hidden=true;$('msg').focus();if(mode==='sleep')wakeUp();findBrain().then(ok=>ok&&post('api/warm',{model:$('model').value}).catch(()=>{}));fit()};
 $('hush').onclick=()=>{$('talk').hidden=true;$('bar').hidden=false;$('msg').blur();fit()};
 $('talk').onsubmit=async e=>{
  e.preventDefault();const q=$('msg').value.trim();if(!q||busy)return;touch();busy=true;$('send').disabled=true;$('msg').value='';Sound.play('send');
  set('think',{talk:false,hold:0});clearInterval(typing);$('say').textContent='...';clearSay=0;let a;
  if(brain?.models?.length||await findBrain()){
   try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),200000);
-   const r=await fetch('api/chat',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[...chat,{role:'user',content:q}],model:$('model').value,think:deep,doing:mode,time:new Date().toLocaleString()})});
-   clearTimeout(to);const j=await r.json();if(!r.ok)throw Error(j.error);a=[M[j.mood]?j.mood:'calm',j.text];
+   const r=await post('api/chat',{messages:[...chat,{role:'user',content:q}],model:$('model').value,think:deep,doing:mode,time:new Date().toLocaleString()},ctl.signal);
+   if(!r.ok)throw Error('brain');
+   const rd=r.body.getReader(),dec=new TextDecoder;let buf='',j=null,on=false;
+   for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();
+    for(const l of ls){j=JSON.parse(l);if(!on&&!j.done){on=true;set(M[j.mood]?j.mood:'calm',{talk:false,hold:0});speak(j.text,true,true)}else if(on)words=cut(j.text)}}
+   clearTimeout(to);live=false;if(!j?.done)throw Error('cut off');a=[M[j.mood]?j.mood:'calm',j.text,on];
    chat=[...chat,{role:'user',content:q},{role:'assistant',content:`[${a[0]}] ${j.text}`}].slice(-16);keep('rockyChat',chat);
-  }catch(err){brain=null;a=['sad',err.name==='AbortError'?'I think too long. Brain is slow today. Try smaller model.':'I lose my brain! Is computer awake? Check the Start Rocky window.']}
+  }catch(err){live=false;brain=null;a=['sad',err.name==='AbortError'?'I think too long. Brain is slow today. Try smaller model.':'I lose my brain! Is computer awake? Check the Start Rocky window.']}
  }else a=small(q);
- set(a[0]==='sleep'?'calm':a[0],{talk:false,hold:12});speak(a[1]);busy=false;$('send').disabled=false};
+ if(a[2]){until=Date.now()+12000;$('live').textContent=a[1]}else{set(a[0],{talk:false,hold:12});speak(a[1])}busy=false;$('send').disabled=false};
 
 /* ---- screen ---- */
 let lock;async function stay(){if(lock||!navigator.wakeLock||document.hidden)return;try{lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}catch(e){}}
@@ -113,7 +120,7 @@ vv?.addEventListener('resize',fit);addEventListener('resize',fit);
 function relay(){const f=RW?me.x/RW:.5;layout();if(me.place==='floor'&&!me.goal){me.x=Math.max(24,Math.min(RW-24,f*RW));me.y=L.front}else if(me.goal){const p=me.goal.place;me.goal.x=p==='floor'?RW/2:L[p].cx;me.goal.y=p==='floor'?L.front:L.base+8}show()}
 function show(){s.sit=me.place!=='floor';const m=M[mood];draw(me.place==='bed'||s.sit&&m.fx==='dots'?{...m,fx:''}:m,t,s);paint(me,t,{sleep:me.place==='bed'&&mode==='sleep',study:me.place==='desk',music:Sound.st.music})}
 function tick(){
- t++;const n=Date.now();walk();
+ t++;const n=Date.now();
  if(s.shut)s.shut--;else if(t>=blinkAt){s.shut=1;blinkAt=t+22+Math.random()*48|0}
  if(t%17===0&&M[mood].eyes==='open'){s.gx=pick([-1,0,0,1]);s.gy=pick([0,0,1])}
  if(until&&n>until&&!down)set(rest(),{talk:false,hold:0});
@@ -128,4 +135,5 @@ function tick(){
 fit();layout();me.x=RW/2;me.y=L.front;const ro=new ResizeObserver(relay);ro.observe($('scene'));
 const old=load('rockyStudy',0);if(old>Date.now()){mode='study';studyEnd=old;me.place='desk';mood='study';label();speak('You are back. We still study. Go, go.',false)}else speak('Hello. This is my room now. Good room!',false);
 findBrain();setInterval(()=>{if(!document.hidden)tick()},100);
+setInterval(()=>{if(me.goal&&!document.hidden){walk();show()}},50); // walking runs smoother than the rest
 }
