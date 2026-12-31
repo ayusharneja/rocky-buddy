@@ -5,18 +5,31 @@ const Sound=(()=>{
  try{Object.assign(st,JSON.parse(localStorage.rockySound||'{}'))}catch(e){}
  const save=()=>{try{localStorage.rockySound=JSON.stringify(st)}catch(e){}};
  const bus=v=>{const n=ac.createGain();n.gain.value=v;n.connect(ac.destination);return n};
- /* iPhones go quiet after the microphone was used, after a trip to the background, or with the ring switch off.
-    So: ask for normal playback, and build the sound again on the next tap if it may be stuck. */
- let stale=false,mics=0,seenAt=0,seenTime=-1;
+ /* iPhones only allow sound that starts from a finished tap, and often break it after the microphone or a trip
+    to the background, while still claiming that it plays. So sound is only built inside a tap, it is built again
+    after anything that may have broken it, and a check twice a second notices when it does not really run. */
+ let stale=false,away=true,mics=0,lastTime=-1,stuck=0,retry=0;
  const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
+ const quietWav=()=>{const n=800,b=new DataView(new ArrayBuffer(44+n)),w=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');b.setUint32(4,36+n,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,8000,true);b.setUint16(32,1,true);b.setUint16(34,8,true);w(36,'data');b.setUint32(40,n,true);for(let i=0;i<n;i++)b.setUint8(44+i,128);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))};
+ let opener=null;
+ function build(){
+  if(ac){clearInterval(timer);ac.close().catch(()=>{});ac=null}
+  try{opener??=new Audio(quietWav());opener.currentTime=0;opener.play().catch(()=>{})}catch(e){} // a moment of silence, which opens the speaker again
+  ac=new(window.AudioContext||webkitAudioContext);stale=away=false;next=0;ambOn=null;lastTime=-1;stuck=0;
+  fx=bus(1);mus=bus(.55);amb=bus(.5);
+  noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  timer=setInterval(loop,120)}
  function wake(tap){try{
-  if(tap&&ac&&!mics){const n=Date.now();if(ac.state==='running'&&n-seenAt>400){if(ac.currentTime===seenTime)stale=true;seenAt=n;seenTime=ac.currentTime}
-   if(stale||ac.state==='closed'){clearInterval(timer);ac.close().catch(()=>{});ac=null;next=0;ambOn=null;seenTime=-1}}
   if(!mics)session('playback');
-  if(!ac){stale=false;ac=new(window.AudioContext||webkitAudioContext);fx=bus(1);mus=bus(.55);amb=bus(.5);
-   noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-   timer=setInterval(loop,120)}
-  if(ac.state!=='running')ac.resume().catch(()=>{})}catch(e){}}
+  if(tap&&!mics&&(!ac||stale||ac.state==='closed')){build();clearTimeout(retry);retry=setTimeout(()=>{if(ac&&!mics&&ac.state!=='running'&&!document.hidden)build()},700)}
+  if(ac&&ac.state!=='running')ac.resume().catch(()=>{})}catch(e){}}
+ const badge=document.getElementById('hushed');
+ setInterval(()=>{
+  if(document.hidden)return;
+  if(ac&&!mics){if(ac.state!=='running'||ac.currentTime===lastTime)stuck++;else stuck=0;lastTime=ac.currentTime;if(stuck>2)stale=away=true}
+  badge.hidden=!(st.sfx||st.music||st.amb)||mics>0||!(away||!ac)},500);
  function tone(f,at,len,vol,{type='triangle',to=f,out=fx,a=.012,cut}={}){
   const o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(Math.max(20,to),at+len);
   v.gain.setValueAtTime(.0001,at);v.gain.linearRampToValueAtTime(vol,at+a);v.gain.exponentialRampToValueAtTime(.0001,at+len);
@@ -44,16 +57,17 @@ const Sound=(()=>{
   send:t=>{tone(520,t,.07,.08);tone(780,t+.07,.09,.08)}};
  /* listening: hands over small blocks of microphone sound until told to stop */
  async function mic(onBlock){
-  wake();mics++;session('play-and-record');let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){mics--;session('playback');throw e}
+  wake();mics++;session('play-and-record');let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){mics=Math.max(0,mics-1);session('playback');throw e}
   await ac.resume();const src=ac.createMediaStreamSource(stream),p=ac.createScriptProcessor(4096,1,1),mute=ac.createGain();mute.gain.value=0;
   p.onaudioprocess=e=>onBlock(new Float32Array(e.inputBuffer.getChannelData(0)),ac.sampleRate);src.connect(p).connect(mute).connect(ac.destination);
-  return()=>{p.onaudioprocess=null;src.disconnect();p.disconnect();mute.disconnect();stream.getTracks().forEach(t=>t.stop());mics--;stale=true;session('playback');ac.resume().catch(()=>{})}}
- document.addEventListener('visibilitychange',()=>{if(document.hidden)stale=true;else if(ac)ac.resume().catch(()=>{})});
- for(const e of['pointerup','touchend','click','keydown'])addEventListener(e,()=>wake(true),true); // iPhones only allow sound from a finished tap
+  return()=>{p.onaudioprocess=null;src.disconnect();p.disconnect();mute.disconnect();stream.getTracks().forEach(t=>t.stop());mics=Math.max(0,mics-1);stale=true;session('playback');if(ac)ac.resume().catch(()=>{})}}
+ const left=()=>{stale=away=true;mics=0},back=()=>{if(ac)ac.resume().catch(()=>{})};
+ document.addEventListener('visibilitychange',()=>document.hidden?left():back());addEventListener('pagehide',left);addEventListener('pageshow',back);
+ for(const e of['touchend','click','keydown'])addEventListener(e,()=>wake(true),true); // iPhones only allow sound from a finished tap
  const hush=on=>{if(ac)for(const[b,v]of[[mus,.55],[amb,.5]])b.gain.setTargetAtTime(on?0:v,ac.currentTime,.05)};
- const play=n=>{if(ac&&st.sfx)FX[n](ac.currentTime+.01)};
+ const play=n=>{if(!ac||!st.sfx)return;if(ac.state==='running')return FX[n](ac.currentTime+.01);const a=ac,at=Date.now();a.resume().then(()=>{if(a===ac&&Date.now()-at<900)FX[n](a.currentTime+.01)},()=>{})};
  const VOICE={sad:220,sleep:180,angry:160,shock:520,idea:480,laugh:460,happy:420,love:400};
- function chirp(mood){if(!ac||!st.sfx)return;const f=(VOICE[mood]||320)*[1,1.25,1.5,1.12,1.33][Math.random()*5|0],t=ac.currentTime+.01;
+ function chirp(mood){if(!ac||!st.sfx||ac.state!=='running')return;const f=(VOICE[mood]||320)*[1,1.25,1.5,1.12,1.33][Math.random()*5|0],t=ac.currentTime+.01;
   tone(f,t,.1,.11,{to:f*(mood==='sad'?.85:1.08)});tone(f*1.5,t+.01,.09,.045,{to:f*1.55,type:'sine'})}
  /* sleepy music: four soft chords, a slow beat and a wandering tune */
  const CH=[[174.6,220,261.6,329.6],[164.8,196,246.9,293.7],[146.8,174.6,220,261.6],[130.8,164.8,196,246.9]],TUNE=[523.3,587.3,659.3,784,880];
