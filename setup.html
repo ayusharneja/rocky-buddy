@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Give Rocky ears</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500&family=VT323&display=swap">
+<style>
+body{margin:0;background:#8f9a94;color:#241f2b;font:22px/1.2 VT323,ui-monospace,monospace;padding:20px 16px 40px}
+main{max-width:520px;margin:auto}h1{font:500 30px/1.1 'Pixelify Sans',monospace;margin:0 0 8px}
+ol{list-style:none;padding:0;margin:18px 0;display:grid;gap:12px}li{background:#f7f0df;border:4px solid #241f2b;padding:12px 14px}
+a{display:block;margin-top:10px;padding:12px;text-align:center;background:#d3bf9c;border:3px solid #241f2b;color:#241f2b;text-decoration:none;font-family:'Pixelify Sans',monospace;font-size:18px}
+b{font-weight:400;background:#d3bf9c;padding:0 4px}
+</style></head><body><main>
+<h1>Give Rocky ears</h1>
+<p>iPhone only shares its microphone with pages it trusts. Do this once, in Safari, on this phone.</p>
+<ol>
+<li>Get the key to his house, then tap <b>Allow</b>.<a href="rocky.crt">Download the key</a></li>
+<li>Open <b>Settings</b>. Tap <b>Profile Downloaded</b> near the top, then <b>Install</b>.</li>
+<li>Go to <b>General</b>, <b>About</b>, then <b>Certificate Trust Settings</b> at the very bottom. Turn on <b>Rocky at home</b>.</li>
+<li>Come back here and open his new door. Add that page to your Home Screen, and delete the old icon.<a id="door" href="#">Open Rocky with ears</a></li>
+</ol>
+<p>The key was made on your own computer and only works for home network addresses, not real websites. To remove it: Settings, General, VPN &amp; Device Management.</p>
+</main><script>
+fetch('api/status').then(r=>r.json()).then(s=>{document.getElementById('door').href='https://'+location.hostname+':'+s.secure+'/'}).catch(()=>{});
+</script></body></html>

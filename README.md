@@ -11,13 +11,16 @@ A small pixel rock who lives on your desk. He has a room, a desk, a bed, a radio
 1. Have [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) running with a chat model. In LM Studio, start the local server.
 2. Install [Python](https://www.python.org/downloads/) if you do not have it.
 3. Double-click **Start Rocky.bat**. If Windows asks about the firewall, allow **private** networks only.
-4. On your phone, on the same Wi-Fi, open the address it shows in Safari.
+   The first start also sets up his ears (speech recognition, about 220 MB, once).
+4. On your phone, on the same Wi-Fi, open the **setup** address it shows in Safari and follow the steps. An iPhone only shares its microphone with pages it trusts, so this installs a small certificate made on your own computer. It is limited to home network addresses.
+
+Then tap **Talk** and speak. He hears when you are done, answers, and listens again. Say "goodnight" or "bye", or tap **Done**, to stop.
 
 To get new features later, double-click **Update Rocky.bat**, then start him again. It keeps your `personality.txt`.
 
 On Mac or Linux, run `python3 brain/rocky.py`. To pick a model, add `--model NAME`.
 
-Your chat goes only to your computer. Anyone on the same Wi-Fi can open the address while it runs, so use it at home, not on public Wi-Fi.
+Your voice and chat go only to your computer, and your voice is never saved. Keep the `.private` folder to yourself. Anyone on the same Wi-Fi can open the address while it runs, so use it at home, not on public Wi-Fi.
 
 ## Change him
 

@@ -27,8 +27,16 @@ const Sound=(()=>{
   snore:t=>{tone(75,t,.9,.09,{to:105,type:'sawtooth',cut:320,a:.4});tone(210,t+1.1,.6,.025,{to:150,type:'sine',a:.2})},
   bell:t=>[784,988,1175,1568].forEach((f,i)=>tone(f,t+i*.16,1.1,.13,{type:'sine'})),
   tick:t=>tone(1300,t,.03,.05,{type:'square'}),
+  listen:t=>{tone(440,t,.08,.07);tone(660,t+.08,.1,.07)},
   bounce:t=>[0,.28,.48,.6].forEach((d,i)=>tone(150,t+d,.09,.24/(i+1),{to:80,type:'sine'})),
   send:t=>{tone(520,t,.07,.08);tone(780,t+.07,.09,.08)}};
+ /* listening: hands over small blocks of microphone sound until told to stop */
+ async function mic(onBlock){
+  wake();const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  await ac.resume();const src=ac.createMediaStreamSource(stream),p=ac.createScriptProcessor(4096,1,1),mute=ac.createGain();mute.gain.value=0;
+  p.onaudioprocess=e=>onBlock(new Float32Array(e.inputBuffer.getChannelData(0)),ac.sampleRate);src.connect(p).connect(mute).connect(ac.destination);
+  return()=>{p.onaudioprocess=null;src.disconnect();p.disconnect();mute.disconnect();stream.getTracks().forEach(t=>t.stop())}}
+ const hush=on=>{if(ac)for(const[b,v]of[[mus,.55],[amb,.5]])b.gain.setTargetAtTime(on?0:v,ac.currentTime,.05)};
  const play=n=>{if(ac&&st.sfx)FX[n](ac.currentTime+.01)};
  const VOICE={sad:220,sleep:180,angry:160,shock:520,idea:480,laugh:460,happy:420,love:400};
  function chirp(mood){if(!ac||!st.sfx)return;const f=(VOICE[mood]||320)*[1,1.25,1.5,1.12,1.33][Math.random()*5|0],t=ac.currentTime+.01;
@@ -48,5 +56,5 @@ const Sound=(()=>{
   if(st.amb&&ac.state==='running'&&(!ambOn||ac.currentTime>ambOn)){const t=ac.currentTime+.05;
    if(night){for(let i=0;i<4;i++)tone(4300,t+i*.055,.04,.022,{type:'sine',out:amb});ambOn=t+1+Math.random()*2.2}
    else{const f=2300+Math.random()*900;for(let i=0;i<2+Math.random()*3;i++)tone(f,t+i*.13,.09,.022,{to:f*1.25,type:'sine',out:amb});ambOn=t+4+Math.random()*9}}}
- return{st,wake,play,chirp,toggle(k){st[k]=!st[k];save();return st[k]}}
+ return{st,wake,play,mic,hush,chirp,toggle(k){st[k]=!st[k];save();return st[k]}}
 })();

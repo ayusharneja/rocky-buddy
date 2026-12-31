@@ -1,17 +1,19 @@
 """Rocky's brain. Serves his room to your phone and passes chat to an AI on this computer.
 
-Works with Ollama or LM Studio. Needs only Python 3.8+, nothing to install.
+Works with Ollama or LM Studio. Needs Python 3.9+. The first run also sets up his ears (see ears.py).
 Options:  python brain/rocky.py --model gemma3:4b --port 8787
 """
-import argparse, json, re, socket, urllib.error, urllib.request
+import argparse, json, re, socket, ssl, subprocess, sys, threading, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import ears
 
 ROOT = Path(__file__).resolve().parent.parent
 OLLAMA, LMSTUDIO = "http://127.0.0.1:11434", "http://127.0.0.1:1234"
 FILES = {"index.html": "text/html", "style.css": "text/css", "rock.js": "text/javascript", "sound.js": "text/javascript",
          "room.js": "text/javascript", "app.js": "text/javascript", "manifest.webmanifest": "application/manifest+json",
-         "icon-180.png": "image/png", "icon-512.png": "image/png"}
+         "icon-180.png": "image/png", "icon-512.png": "image/png", "setup.html": "text/html"}
 MOODS = "calm happy laugh love think idea confused shock angry sad proud".split()
 local = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never send chat through a proxy
 
@@ -107,11 +109,18 @@ def ready(raw):
     return text[:max(text.rfind(" "), text.rfind("\n")) + 1]
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass  # a phone that hangs up early is not a problem
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, code, body, kind="application/json"):
         body = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(code)
-        self.send_header("Content-Type", kind + ("" if kind.startswith("image") else "; charset=utf-8"))
+        self.send_header("Content-Type", kind + ("" if kind.startswith("image") or "x509" in kind else "; charset=utf-8"))
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
         self.end_headers()
@@ -121,14 +130,23 @@ class Handler(BaseHTTPRequestHandler):
         name = self.path.split("?")[0].strip("/") or "index.html"
         if name == "api/status":
             models = find_models()
-            return self.reply(200, {"models": sorted(models), "model": choose(models, args.model)})
+            return self.reply(200, {"models": sorted(models), "model": choose(models, args.model),
+                                    "ears": bool(house_key), "secure": args.port + 1})
+        if name == "rocky.crt" and house_key:
+            return self.reply(200, house_key, "application/x-x509-ca-cert")
         if name in FILES:
             return self.reply(200, (ROOT / name).read_bytes(), FILES[name])
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):
         size, started = int(self.headers.get("Content-Length") or 0), False
-        # JSON only: this stops other websites from quietly using your AI
+        # a special sound type and JSON only: this stops other websites from quietly using your AI
+        if self.path == "/api/hear" and house_key and size <= 1200000 and self.headers.get("Content-Type") == "audio/x-rocky":
+            try:
+                return self.reply(200, {"text": ears.hear(self.rfile.read(size))})
+            except Exception as e:  # whatever goes wrong in the speech add-on, keep Rocky running
+                print("  Ear problem:", e, flush=True)
+                return self.reply(502, {"error": "ear problem"})
         if self.path not in ("/api/chat", "/api/warm") or size > 60000 or "application/json" not in self.headers.get("Content-Type", ""):
             return self.reply(400, {"error": "bad request"})
         try:
@@ -136,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/warm":  # load the model early, so the first answer comes sooner
                 models = find_models()
                 model = choose(models, q.get("model") or args.model)
+                if house_key:
+                    threading.Thread(target=ears.hear, args=(b"",), daemon=True).start()
                 if model and models[model][0] == "ollama":
                     call(OLLAMA + "/api/generate", {"model": model, "keep_alive": "30m"}, 190)
                 return self.reply(200, {})
@@ -192,16 +212,41 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Rocky's brain")
     p.add_argument("--model")
     p.add_argument("--port", type=int, default=8787)
+    p.add_argument("--no-ears", action="store_true", help="skip speech recognition")
     args = p.parse_args()
+    house_key = None
+    if not args.no_ears and Path(sys.prefix).resolve() != ears.VENV.resolve():
+        python = ears.prepare()
+        if python:  # carry on with the Python that has his ears
+            try:
+                sys.exit(subprocess.call([str(python), str(Path(__file__).resolve())] + sys.argv[1:]))
+            except KeyboardInterrupt:
+                sys.exit()
+    elif not args.no_ears:
+        try:
+            server_file, house_key = ears.certificate(address())
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(server_file)
+            safe = Server(("0.0.0.0", args.port + 1), Handler)
+            safe.socket = tls.wrap_socket(safe.socket, server_side=True, do_handshake_on_connect=False)
+            threading.Thread(target=safe.serve_forever, daemon=True).start()
+        except Exception as e:
+            house_key = None
+            print("  Rocky's ears are not working:", e)
     models = find_models()
     print("\n  Rocky is awake!\n")
     if models:
         print("  Brain:   ", choose(models, args.model))
     else:
         print("  No AI model found yet. Open Ollama or LM Studio (in LM Studio, start the local server).")
-    print("  On your phone, in Safari, open:   http://%s:%d" % (address(), args.port))
+    if house_key:
+        print("  Ears:     ready")
+        print("\n  First time on this phone, in Safari, open:   http://%s:%d/setup.html" % (address(), args.port))
+        print("  After that, Rocky lives at:                  https://%s:%d" % (address(), args.port + 1))
+    else:
+        print("  On your phone, in Safari, open:   http://%s:%d" % (address(), args.port))
     print("\n  Phone and computer must be on the same Wi-Fi. Keep this window open. Ctrl+C stops him.\n", flush=True)
     try:
-        ThreadingHTTPServer(("0.0.0.0", args.port), Handler).serve_forever()
+        Server(("0.0.0.0", args.port), Handler).serve_forever()
     except KeyboardInterrupt:
         print("  Goodnight.")
