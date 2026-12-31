@@ -3,7 +3,7 @@
 A small pixel rock who lives on your desk. He has a room, a desk, a bed, a radio, and moods.
 
 - **Tap** him, **rub** him, or tap the floor, desk, bed, radio, plant, clock or window.
-- Left alone, he keeps himself busy: he **shoots hoops**, **plays chess against himself**, reads, or dances if the radio is on. You can also tell him to, in the menu or by voice ("play basketball").
+- Left alone, he keeps himself busy: he **shoots hoops**, **plays chess against himself**, trains with his **punching bag**, reads, or dances if the radio is on. You can also tell him to, in the menu or by voice ("play basketball").
 - Tap the chess table, or say "let's play chess", to **play against him**: easy, medium or hard.
 - **Study** starts a focus timer and he works beside you. **Sleep** puts him to bed.
 - **Talk** lets you chat, using an AI model on your own computer.

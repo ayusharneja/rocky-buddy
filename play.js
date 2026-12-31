@@ -2,6 +2,11 @@
 M.dribble={...M.calm,eyes:'open',hide:1};
 M.shoot={...M.calm,eyes:'wide',mouth:'o',arms:'up',moss:1,hide:1};
 M.moves={...M.happy,fast:1,hop:0,hide:1};
+M.box={...M.calm,eyes:'open',brow:'angry',mouth:'flat',arms:'box',fast:1,hide:1};
+/* ---- the punching bag: it swings like a clock's pendulum ---- */
+const bag={a:0,v:0,hit:0};
+function hitBag(power=1){bag.v-=.045*power;bag.hit=3;Sound.play('punch')}
+function bagStep(){bag.v-=bag.a*.035;bag.v*=.965;bag.a=Math.max(-.55,Math.min(.2,bag.a+bag.v));if(bag.hit>0)bag.hit--;if(Math.abs(bag.a)+Math.abs(bag.v)<.004)bag.a=bag.v=0}
 /* ---- the ball: it always obeys gravity, whether he plays or not ---- */
 const G=.5,ball={x:0,y:0,vx:0,vy:0,how:'lie',a:0,air:0};
 const ground=()=>L.front-5,rim=()=>({x:L.hoop.x+12,y:L.hoop.y});
@@ -35,4 +40,6 @@ const SAY={
  mate:['Checkmate! I win! Also I lose. Confusing day.'],draw:['Draw. I and me are same smart.'],
  stop:['Pause. Nobody move piece. I know where they are.','Later we finish. Do not help other me.'],
  book:['Book say light is wave and also piece. Light must pick!','Good chapter. The rock was hero. I add that part.','Octopus has three heart. I have zero. We average fine.','Book say you are mostly water. You hide it good.'],
+ box:['Training time! Jab, jab, science!','I am Rocky. I punch things. Is tradition.','Bag look at me funny. Big mistake.'],
+ boxed:['Winner! By rock! Bag is still standing. Hanging. Same thing.','Other Rocky was famous for this. I am the heavier Rocky.','Twelve rounds! Round is best shape. I am sort of round.','I hit bag. Bag hit nobody. Good friend, bag.','Hardest punch in the room. I am literally made of punch.'],
  dance:['Moss is dancing. I only hold it.','Good beat! Four, four, four!']};

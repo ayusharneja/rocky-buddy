@@ -39,6 +39,7 @@ const Sound=(()=>{
   dribble:t=>tone(130,t,.08,.1,{to:75,type:'sine'}),
   swish:t=>hiss(t,.22,.09,3000,.6),
   clank:t=>{tone(620,t,.16,.05,{to:560});tone(930,t,.1,.03)},
+  punch:t=>{tone(140,t,.12,.26,{to:55,type:'sine'});hiss(t,.06,.14,700,.8);tone(1900,t+.05,.05,.012)},
   clack:t=>{hiss(t,.03,.1,1500,2);tone(420,t,.04,.06,{to:260})},
   send:t=>{tone(520,t,.07,.08);tone(780,t+.07,.09,.08)}};
  /* listening: hands over small blocks of microphone sound until told to stop */

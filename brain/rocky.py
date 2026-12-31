@@ -167,7 +167,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(503, {"error": "no model"})
             now = "\n\nRight now: it is %s, and you are %s." % (str(q.get("time", ""))[:60], {
                 "study": "studying together", "sleep": "in bed", "hoops": "playing basketball alone in your room",
-                "chess": "playing chess against yourself", "book": "reading a book", "dance": "dancing to the radio"}.get(q.get("doing"), "hanging out"))
+                "chess": "playing chess against yourself", "box": "training with your punching bag", "book": "reading a book", "dance": "dancing to the radio"}.get(q.get("doing"), "hanging out"))
             system = (ROOT / "brain" / "personality.txt").read_text("utf-8") + now
             pieces = ask(models[model][0], model, [{"role": "system", "content": system}] + msgs, bool(q.get("think")))
             raw, shown = next(pieces, ""), ""  # wait for the model before promising the phone an answer

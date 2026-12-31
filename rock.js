@@ -71,8 +71,8 @@ const SYM={heart:['#.#','###','.#.'],quest:['###','..#','.#.','...','.#.'],bang:
 function draw(m,t,s){
  px=new Map; const beat=m.fast?1:m.slow?5:3,b=calm.matches?0:Math.floor(t/beat)%2,air=[];
  if(!s.sit){part(ell(14.5,39.3-(s.step===1?2:0),3.4,1.9),RUST);part(ell(27.5,39.3-(s.step===2?2:0),3.4,1.9),RUST);for(const x of[15,26])line([x,34],[x,37])}
- const j=calm.matches?0:b, A={rest:[[4,32],[40,32]],wave:[[4,32],[40,18+j*3]],up:[[3,15-j],[41,15-j]],hips:[[2,29],[42,29]],chin:[[4,32],[29,33+b]]}[m.arms];
- if(!s.sit){line([8,27+b],A[0]);line([34,27+b],m.arms==='chin'?[38,31]:A[1]);
+ const j=calm.matches?0:b, A={rest:[[4,32],[40,32]],wave:[[4,32],[40,18+j*3]],up:[[3,15-j],[41,15-j]],hips:[[2,29],[42,29]],chin:[[4,32],[29,33+b]],box:s.punch===1?[[1,21],[31,29+b]]:s.punch===2?[[10,29+b],[3,24]]:[[9,28+b],[31,28+b]]}[m.arms];
+ if(!s.sit&&m.arms!=='box'){line([8,27+b],A[0]);line([34,27+b],m.arms==='chin'?[38,31]:A[1]);
  part(ell(...A[0],2.4,2.4),CR); if(m.arms!=='chin')part(ell(...A[1],2.4,2.4),CR)}
  const body=poly([[6,30+b],[8,20+b],[13,11+b],[21,7+b],[29,9+b],[35,16+b],[38,27+b],[37,34],[31,37],[11,37],[7,35]]);part(body,GREY);
  dot(GREY[1],[34,20+b],[35,21+b],[35,22+b],[36,23+b],[10,31+b],[11,32+b],[12,32+b],[13,33+b],[30,33+b],[31,32+b],[32,32+b]);
@@ -87,6 +87,8 @@ function draw(m,t,s){
  const y=19+b; pair(PINK,[13,y+6],[14,y+6]); if(m.blush)pair(PINK,[12,y+6],[12,y+7],[13,y+7],[14,y+7]);
  brows(m.brow,y);eyes(m.eyes,y,s.gx,s.gy,s.shut);mouth(m.mouth,y+7,t);
  if(m.arms==='chin'&&!s.sit){dot(INK,...ell(...A[1],3.7,3.5));dot(CR[3],...ell(...A[1],2.7,2.5));dot(CR[2],[A[1][0]+2,A[1][1]+1],[A[1][0]+1,A[1][1]+2],[A[1][0]+1,A[1][1]+1])}
+ /* boxing: a headband, and red gloves in front of him */
+ if(m.arms==='box'){for(const[x,y]of body)if(y===14+b||y===15+b)px.set(x+','+y,y===14+b?'#c4615c':'#96434a');for(const h of s.punch===1?[A[1],A[0]]:[A[0],A[1]]){dot(INK,...ell(...h,4.4,4.2));dot('#a94f55',...ell(...h,3.4,3.2));dot('#d98a80',[h[0]-1,h[1]-2],[h[0]-2,h[1]-1]);dot(WH,[h[0]+2,h[1]+2],[h[0]+1,h[1]+2])}}
  /* outline */
  const out=[];for(const[q,c]of px)if(c!==INK){const[x,y]=q.split(',').map(Number);for(const[a,d]of[[1,0],[-1,0],[0,1],[0,-1]]){const u=(x+a)+','+(y+d);if(!px.has(u))out.push(u)}}
  out.forEach(u=>px.set(u,INK));

@@ -9,6 +9,7 @@ function layout(){
  L={wide,tall,floor,base,front:RH-(tall?12:4),bed:{x:3,w:54,cx:30},desk:{x:RW-59,w:56,cx:RW-31},
   win:wide?{x:m-17,y:top}:{x:7,y:top},clock:wide?{x:m-31,y:top+11}:{x:RW-17,y:top+11},shelf:wide?{x:m+23,y:top+24}:{x:49,y:top+(tall?30:24)}};
  L.hoop={x:RW>230?62:2,y:L.front-56};const tx=RW>230?RW-108:RW-39;L.chess={x:tx,w:36,cx:tx+18,top:L.front-26,y:L.front-10};L.right=RW>230?RW-24:tx-19; // as far right as he walks
+ const bx=wide?(RW>230?m-52:m-34):45;L.box={x:bx,cx:bx+26,y:L.base+10,top:L.base-43,h:40};
  bgKey='';
 }
 const R=(x,k,y,w,h,col)=>{k.fillStyle=col;k.fillRect(x,y,w,h)};
@@ -50,6 +51,13 @@ function desk(who,t,on){
  const f=on&&t%70<4;R(x+17,c,top-3,23,4,INK);R(x+18,c,top-3,10,3,WH);R(x+29,c,top-3,10,3,WH);if(f)R(x+27,c,top-7,2,5,WH);for(const a of[20,31])R(x+a,c,top-2,6,1,GREY[4]);
  if(who){const p=on&&!calm.matches?[0,1,2,1][t%4]:0,hx=x+34+p,hy=top-1;for(const[a,y]of[[x+18,top],[hx,hy]]){disc(c,a,y,3,INK);disc(c,a,y,2,CR[3])}ray(c,hx+1,hy-2,.5,6,RUST[4])}}
 function hoop(){const{x,y}=L.hoop,b=L.front-2;R(x,c,y-16,4,b-y+16,INK);R(x+1,c,y-15,2,b-y+14,GREY[2]);slab(c,x,b-3,14,3,GREY,2);R(x+3,c,y-17,4,20,INK);R(x+4,c,y-16,2,18,WH);R(x+4,c,y-7,2,4,RUST[3])}
+/* the bag hangs from the ceiling, so its lower end swings the widest */
+function punchBag(){
+ const{x,top,h}=L.box,end=top+h,off=y=>Math.round(Math.sin(bag.a)*30*y/end),C=['#6d3038','#96434a','#b9615f'];
+ for(let y=0;y<top-7;y++)R(x+off(y)-(y>>1&1),c,y,2,1,y%4<2?INK:GREY[3]);
+ for(let i=0;i<7;i++){const y=top-7+i,o=x+off(y);R(o-i,c,y,1,1,INK);R(o+i,c,y,1,1,INK)}
+ for(let i=0;i<h;i++){const y=top+i,o=x+off(y),e=i<2||i>h-3?1:0,band=i>5&&i<9||i>h-9&&i<h-5;R(o-8+e,c,y,17-e*2,1,INK);if(i&&i<h-1){R(o-7+e,c,y,15-e*2,1,band?CR[2]:C[1]);R(o-6+e,c,y,2,1,band?CR[3]:C[2]);R(o+4-e,c,y,4,1,band?CR[0]:C[0])}}
+ if(bag.hit>0){const o=x+off(top+32);for(const[a,b]of[[9,-3],[11,1],[9,5]])R(o+a,c,top+31+b,2,1,WH)}}
 function net(){const{x,y}=L.hoop;R(x+6,c,y,13,2,INK);R(x+7,c,y,11,1,RUST[3]);for(let j=0;j<8;j++)for(let i=0;i<11;i++){const n=j>>2;if(i>=n&&i<11-n&&((i+j)%4===0||(i-j+16)%4===0))R(x+7+i,c,y+2+j,1,1,WH)}}
 function drawBall(){const x=Math.round(ball.x),y=Math.round(ball.y),r=Math.round(ball.x/5)&1;disc(c,x,y,4,INK);disc(c,x,y,3,RUST[3]);if(r)R(x,c,y-3,1,7,RUST[1]);else R(x-3,c,y,7,1,RUST[1]);R(x-1,c,y-2,1,1,RUST[4])}
 /* pieces are 2 wide and stand up out of their square: taller means more important */
@@ -75,17 +83,18 @@ function paint(a,t,o){
  clock(d);
  if(o.music){const q=L.shelf;SYM.note.forEach((r,j)=>[...r].forEach((v,i)=>v==='#'&&R(q.x+16+i+(t>>2&1)*4,c,q.y-18+j-(t>>2&1)*2,1,1,INK)))}
  const put=(x,y)=>c.drawImage(cv,Math.round(x)-25,Math.round(y)-52);
- bed(a.place==='bed'&&put,t);desk(a.place==='desk'&&put,t,o.study);hoop();if(a.place==='floor')put(a.x,a.y+(o.read?4:0));if(a.place==='floor'&&o.read)book(Math.round(a.x),Math.round(a.y)-2,t);drawBall();net();table(a.place==='chess'&&put);
+ bed(a.place==='bed'&&put,t);desk(a.place==='desk'&&put,t,o.study);punchBag();if(a.place==='box')put(L.box.cx,L.box.y);hoop();if(a.place==='floor')put(a.x,a.y+(o.read?4:0));if(a.place==='floor'&&o.read)book(Math.round(a.x),Math.round(a.y)-2,t);drawBall();net();table(a.place==='chess'&&put);
  const dark=o.sleep?.52:h>=20||h<6?.2:0;if(dark){c.fillStyle=`rgba(30,30,62,${dark})`;c.fillRect(0,0,RW,RH)}
  if(o.study){c.save();c.globalAlpha=.06;for(const r of[34,25,16])disc(c,L.desk.x+14,L.base-26,r,'#ffdf9e');c.restore()}
  if(o.sleep)for(let i=0;i<=(t%24>>3);i++)SYM.z.forEach((r,j)=>[...r].forEach((v,n)=>v==='#'&&R(L.bed.cx+15+i*5+n,c,L.base-52-i*7+j,1,1,WH)))
 }
 function what(x,y,a){
  const hit=(l,t,w,h)=>x>=l&&x<l+w&&y>=t&&y<t+h,b=L.base;
- const at=a.place==='bed'?[L.bed.cx,b-8]:a.place==='desk'?[L.desk.cx,b-13]:a.place==='chess'?[L.chess.cx,L.chess.top+9]:[a.x,a.y];
+ const at=a.place==='bed'?[L.bed.cx,b-8]:a.place==='desk'?[L.desk.cx,b-13]:a.place==='box'?[L.box.cx,L.box.y]:a.place==='chess'?[L.chess.cx,L.chess.top+9]:[a.x,a.y];
  const onRock=hit(at[0]-21,at[1]-42,42,a.place==='floor'?44:31);if(onRock&&a.place!=='floor')return'rock';
  if(hit(L.chess.x-1,L.chess.top-4,38,L.front+5-L.chess.top))return'chess';if(onRock)return'rock';
  if(hit(L.hoop.x-2,L.hoop.y-18,23,22)||hit(L.hoop.x-2,L.hoop.y,8,60)||hit(ball.x-8,ball.y-8,16,16))return'ball';
+ if(hit(L.box.x-9,L.box.top-8,18,L.box.h+10))return'bag';
  if(hit(L.shelf.x+27,L.shelf.y-14,10,18))return'plant';if(hit(L.shelf.x,L.shelf.y-14,28,20))return'radio';
  if(hit(L.clock.x-11,L.clock.y-11,22,22))return'clock';if(hit(L.win.x-3,L.win.y-3,40,38))return'window';
  if(hit(L.bed.x,b-38,54,40))return'bed';if(hit(L.desk.x,b-42,56,44))return'desk';return y>L.floor?'floor':'wall'}
