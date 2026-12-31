@@ -8,6 +8,7 @@ function layout(){
  const wide=RW>165,tall=RH>160,m=RW>>1,floor=RH-Math.min(66,Math.round(RH*.42)),base=floor+(tall?20:14),top=tall?Math.max(4,Math.min(64,floor-72)):3;
  L={wide,tall,floor,base,front:RH-(tall?12:4),bed:{x:3,w:54,cx:30},desk:{x:RW-59,w:56,cx:RW-31},
   win:wide?{x:m-17,y:top}:{x:7,y:top},clock:wide?{x:m-31,y:top+11}:{x:RW-17,y:top+11},shelf:wide?{x:m+23,y:top+24}:{x:49,y:top+(tall?30:24)}};
+ L.hoop={x:RW>230?62:2,y:L.front-56};const tx=RW>230?RW-108:RW-39;L.chess={x:tx,w:36,cx:tx+18,top:L.front-26,y:L.front-10};L.right=RW>230?RW-24:tx-19; // as far right as he walks
  bgKey='';
 }
 const R=(x,k,y,w,h,col)=>{k.fillStyle=col;k.fillRect(x,y,w,h)};
@@ -28,7 +29,7 @@ function backdrop(h){
  /* shelf: books, radio, ball */
  const q=L.shelf;slab(k,q.x,q.y,33,2,RUST,2);[[RUST[2],8],[MOSS[2],10],[CR[2],7],[PLUM[2],9]].forEach(([col,t],i)=>{R(q.x+1+i*3,k,q.y-1-t,3,t,INK);R(q.x+1+i*3,k,q.y-t,2,t-1,col)});
  slab(k,q.x+15,q.y-9,11,7,GREY,2);disc(k,q.x+18,q.y-5,1,INK);R(q.x+21,k,q.y-7,4,1,CR[3]);R(q.x+21,k,q.y-4,4,1,INK);
- disc(k,q.x+30,q.y-4,3,INK);disc(k,q.x+30,q.y-4,2,RUST[3]);R(q.x+30,k,q.y-6,1,5,INK);
+ slab(k,q.x+28,q.y-4,4,2,RUST,2);for(const[a,b]of[[0,4],[2,6],[4,4]]){R(q.x+27+a,k,q.y-4-b,2,b-1,MOSS[2]);R(q.x+27+a,k,q.y-4-b,1,1,MOSS[4])}
 }
 function clock(d){const{x,y}=L.clock;disc(c,x,y,9,INK);disc(c,x,y,8,RUST[2]);disc(c,x,y,6,CR[3]);for(const[a,b]of[[0,-5],[5,0],[0,5],[-5,0]])R(x+a,c,y+b,1,1,CR[0]);
  const mi=d.getMinutes()/60,hr=(d.getHours()%12+mi)/12;ray(c,x,y,hr*2*Math.PI,3,INK);ray(c,x,y,mi*2*Math.PI,5,INK)}
@@ -48,6 +49,23 @@ function desk(who,t,on){
  [[RUST,0],[MOSS,3],[CR,6]].forEach(([r,o])=>{R(x+44,c,top-3-o,11,3,INK);R(x+45,c,top-3-o,9,2,r[2])});
  const f=on&&t%70<4;R(x+17,c,top-3,23,4,INK);R(x+18,c,top-3,10,3,WH);R(x+29,c,top-3,10,3,WH);if(f)R(x+27,c,top-7,2,5,WH);for(const a of[20,31])R(x+a,c,top-2,6,1,GREY[4]);
  if(who){const p=on&&!calm.matches?[0,1,2,1][t%4]:0,hx=x+34+p,hy=top-1;for(const[a,y]of[[x+18,top],[hx,hy]]){disc(c,a,y,3,INK);disc(c,a,y,2,CR[3])}ray(c,hx+1,hy-2,.5,6,RUST[4])}}
+function hoop(){const{x,y}=L.hoop,b=L.front-2;R(x,c,y-16,4,b-y+16,INK);R(x+1,c,y-15,2,b-y+14,GREY[2]);slab(c,x,b-3,14,3,GREY,2);R(x+3,c,y-17,4,20,INK);R(x+4,c,y-16,2,18,WH);R(x+4,c,y-7,2,4,RUST[3])}
+function net(){const{x,y}=L.hoop;R(x+6,c,y,13,2,INK);R(x+7,c,y,11,1,RUST[3]);for(let j=0;j<8;j++)for(let i=0;i<11;i++){const n=j>>2;if(i>=n&&i<11-n&&((i+j)%4===0||(i-j+16)%4===0))R(x+7+i,c,y+2+j,1,1,WH)}}
+function drawBall(){const x=Math.round(ball.x),y=Math.round(ball.y),r=Math.round(ball.x/5)&1;disc(c,x,y,4,INK);disc(c,x,y,3,RUST[3]);if(r)R(x,c,y-3,1,7,RUST[1]);else R(x-3,c,y,7,1,RUST[1]);R(x-1,c,y-2,1,1,RUST[4])}
+/* pieces are 2 wide and stand up out of their square: taller means more important */
+const TALL={p:2,n:3,b:3,r:3,q:4,k:5};
+function table(who){
+ const{x,top}=L.chess,b=L.front+4;if(who)who(L.chess.cx,top+10);
+ for(const a of[x+2,x+31]){R(a-1,c,top+18,5,b-top-18,INK);R(a,c,top+18,3,b-top-19,RUST[2])}
+ slab(c,x,top,36,20,RUST,2);
+ for(let i=0;i<64;i++){const q=i%8,r=i>>3;R(x+2+q*4,c,top+1+r*2,4,2,(q+r)%2?MOSS[2]:CR[2])}
+ if(lastMove)for(const q of[lastMove.f,lastMove.t])R(x+2+q%8*4,c,top+1+(q>>3)*2,4,2,'#c98f74');
+ if(who)for(const a of[x+5,x+31]){disc(c,a,top,3,INK);disc(c,a,top,2,CR[3])}
+ for(let i=0;i<64;i++){const p=game.b[i];if(p==='.')continue;const h=TALL[p.toLowerCase()],lift=lastMove&&lastMove.t===i&&moveAge<8?Math.min(4,8-moveAge):0,X=x+3+i%8*4,Y=top+3+(i>>3)*2-lift,w=p<'a';
+  R(X,c,Y-h,2,h,w?WH:INK);if(w)R(X+1,c,Y-1,1,1,CR[1]);if(p.toLowerCase()==='n')R(X+(w?1:0),c,Y-h,1,1,w?CR[1]:GREY[2])
+  if(lift&&who){disc(c,X+1,Y-h-2,3,INK);disc(c,X+1,Y-h-2,2,CR[3])}}
+}
+function book(x,y,t){const f=t%60<4;R(x-13,c,y-9,27,12,INK);R(x-12,c,y-8,25,10,PLUM[1]);R(x-11,c,y-9,11,9,WH);R(x+1,c,y-9,11,9,WH);if(f)R(x-1,c,y-13,3,12,WH);for(let j=0;j<3;j++){R(x-9,c,y-7+j*2,7,1,GREY[4]);R(x+3,c,y-7+j*2,7,1,GREY[4])}for(const a of[x-13,x+13]){disc(c,a,y-2,3,INK);disc(c,a,y-2,2,CR[3])}}
 /* everything, back to front. a = Rocky: {place,x,y} */
 function paint(a,t,o){
  const d=new Date(),h=d.getHours(),key=h+'|'+RW+'|'+RH;if(key!==bgKey){backdrop(h);bgKey=key}
@@ -57,15 +75,17 @@ function paint(a,t,o){
  clock(d);
  if(o.music){const q=L.shelf;SYM.note.forEach((r,j)=>[...r].forEach((v,i)=>v==='#'&&R(q.x+16+i+(t>>2&1)*4,c,q.y-18+j-(t>>2&1)*2,1,1,INK)))}
  const put=(x,y)=>c.drawImage(cv,Math.round(x)-25,Math.round(y)-52);
- bed(a.place==='bed'&&put,t);desk(a.place==='desk'&&put,t,o.study);if(a.place==='floor')put(a.x,a.y);
+ bed(a.place==='bed'&&put,t);desk(a.place==='desk'&&put,t,o.study);hoop();if(a.place==='floor')put(a.x,a.y+(o.read?4:0));if(a.place==='floor'&&o.read)book(Math.round(a.x),Math.round(a.y)-2,t);drawBall();net();table(a.place==='chess'&&put);
  const dark=o.sleep?.52:h>=20||h<6?.2:0;if(dark){c.fillStyle=`rgba(30,30,62,${dark})`;c.fillRect(0,0,RW,RH)}
  if(o.study){c.save();c.globalAlpha=.06;for(const r of[34,25,16])disc(c,L.desk.x+14,L.base-26,r,'#ffdf9e');c.restore()}
  if(o.sleep)for(let i=0;i<=(t%24>>3);i++)SYM.z.forEach((r,j)=>[...r].forEach((v,n)=>v==='#'&&R(L.bed.cx+15+i*5+n,c,L.base-52-i*7+j,1,1,WH)))
 }
 function what(x,y,a){
  const hit=(l,t,w,h)=>x>=l&&x<l+w&&y>=t&&y<t+h,b=L.base;
- const at=a.place==='bed'?[L.bed.cx,b-8]:a.place==='desk'?[L.desk.cx,b-13]:[a.x,a.y];
- if(hit(at[0]-21,at[1]-42,42,a.place==='floor'?44:31))return'rock';
- if(hit(L.shelf.x+27,L.shelf.y-12,10,16))return'ball';if(hit(L.shelf.x,L.shelf.y-14,28,20))return'radio';
+ const at=a.place==='bed'?[L.bed.cx,b-8]:a.place==='desk'?[L.desk.cx,b-13]:a.place==='chess'?[L.chess.cx,L.chess.top+9]:[a.x,a.y];
+ const onRock=hit(at[0]-21,at[1]-42,42,a.place==='floor'?44:31);if(onRock&&a.place!=='floor')return'rock';
+ if(hit(L.chess.x-1,L.chess.top-4,38,L.front+5-L.chess.top))return'chess';if(onRock)return'rock';
+ if(hit(L.hoop.x-2,L.hoop.y-18,23,22)||hit(L.hoop.x-2,L.hoop.y,8,60)||hit(ball.x-8,ball.y-8,16,16))return'ball';
+ if(hit(L.shelf.x+27,L.shelf.y-14,10,18))return'plant';if(hit(L.shelf.x,L.shelf.y-14,28,20))return'radio';
  if(hit(L.clock.x-11,L.clock.y-11,22,22))return'clock';if(hit(L.win.x-3,L.win.y-3,40,38))return'window';
  if(hit(L.bed.x,b-38,54,40))return'bed';if(hit(L.desk.x,b-42,56,44))return'desk';return y>L.floor?'floor':'wall'}

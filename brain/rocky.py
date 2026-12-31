@@ -12,7 +12,7 @@ import ears
 ROOT = Path(__file__).resolve().parent.parent
 OLLAMA, LMSTUDIO = "http://127.0.0.1:11434", "http://127.0.0.1:1234"
 FILES = {"index.html": "text/html", "style.css": "text/css", "rock.js": "text/javascript", "sound.js": "text/javascript",
-         "room.js": "text/javascript", "app.js": "text/javascript", "manifest.webmanifest": "application/manifest+json",
+         "room.js": "text/javascript", "play.js": "text/javascript", "chess.js": "text/javascript", "app.js": "text/javascript", "manifest.webmanifest": "application/manifest+json",
          "icon-180.png": "image/png", "icon-512.png": "image/png", "setup.html": "text/html"}
 MOODS = "calm happy laugh love think idea confused shock angry sad proud".split()
 local = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never send chat through a proxy
@@ -166,7 +166,8 @@ class Handler(BaseHTTPRequestHandler):
             if not model:
                 return self.reply(503, {"error": "no model"})
             now = "\n\nRight now: it is %s, and you are %s." % (str(q.get("time", ""))[:60], {
-                "study": "studying together", "sleep": "in bed"}.get(q.get("doing"), "hanging out"))
+                "study": "studying together", "sleep": "in bed", "hoops": "playing basketball alone in your room",
+                "chess": "playing chess against yourself", "book": "reading a book", "dance": "dancing to the radio"}.get(q.get("doing"), "hanging out"))
             system = (ROOT / "brain" / "personality.txt").read_text("utf-8") + now
             pieces = ask(models[model][0], model, [{"role": "system", "content": system}] + msgs, bool(q.get("think")))
             raw, shown = next(pieces, ""), ""  # wait for the model before promising the phone an answer

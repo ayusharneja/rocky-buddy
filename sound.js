@@ -29,6 +29,10 @@ const Sound=(()=>{
   tick:t=>tone(1300,t,.03,.05,{type:'square'}),
   listen:t=>{tone(440,t,.08,.07);tone(660,t+.08,.1,.07)},
   bounce:t=>[0,.28,.48,.6].forEach((d,i)=>tone(150,t+d,.09,.24/(i+1),{to:80,type:'sine'})),
+  dribble:t=>tone(130,t,.08,.1,{to:75,type:'sine'}),
+  swish:t=>hiss(t,.22,.09,3000,.6),
+  clank:t=>{tone(620,t,.16,.05,{to:560});tone(930,t,.1,.03)},
+  clack:t=>{hiss(t,.03,.1,1500,2);tone(420,t,.04,.06,{to:260})},
   send:t=>{tone(520,t,.07,.08);tone(780,t+.07,.09,.08)}};
  /* listening: hands over small blocks of microphone sound until told to stop */
  async function mic(onBlock){

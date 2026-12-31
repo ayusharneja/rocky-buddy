@@ -15,19 +15,55 @@ function set(k,{loud=false,talk=true,hold=9}={}){
  mood=k;s.t0=t;s.shut=2;s.gx=s.gy=0;until=hold?Date.now()+hold*1e3:0;
  document.querySelectorAll('#moods button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
  if(talk){const a=M[k].say;last[k]=((last[k]??-1)+1)%a.length;speak(a[last[k]],loud)}}
-const rest=()=>mode==='sleep'?'sleep':mode==='study'?'study':'calm';
+const rest=()=>mode==='sleep'?'sleep':mode==='study'?'study':!act?'calm':act.kind==='hoops'?'dribble':act.kind==='dance'?'moves':'study';
 M.study={...M.calm,t:'Studying',eyes:'down',mouth:'flat',arms:'rest',say:['We study. I do big math. You do yours.']};
 M.listen={...M.calm,t:'Listening',mouth:'small',moss:1,say:['I listen.']};
 
 /* ---- moving around ---- */
-function go(place,then,x){
+const spot=(p,x)=>p==='floor'?[x??RW/2,L.front]:[L[p].cx,L[p].y??L.base+8];
+function go(place,then,x){stopPlay();move(place,then,x)}
+function move(place,then,x){
  if(me.place===place&&place!=='floor')return then&&then();
- if(me.place!=='floor'){me.x=L[me.place].cx;me.y=L.base+8;me.place='floor';Sound.play('thump')}
- feet=0;const to=place==='floor'?[x??RW/2,L.front]:[L[place].cx,L.base+8];
+ if(me.place!=='floor'){[me.x,me.y]=spot(me.place);me.place='floor';Sound.play('thump')}
+ feet=0;const to=spot(place,x);
  if(calm.matches){me.x=to[0];me.y=to[1];arrive(place,then)}else me.goal={x:to[0],y:to[1],place,then}}
-function arrive(place,then){me.goal=null;s.step=0;if(place!=='floor'){me.place=place;Sound.play(place==='bed'?'thump':'page')}then&&then()}
+function arrive(place,then){me.goal=null;s.step=0;if(place!=='floor'){me.place=place;Sound.play(place==='bed'?'thump':place==='chess'?'clack':'page')}then&&then()}
 function walk(){const a=me.goal;if(!a)return;const dx=a.x-me.x,dy=a.y-me.y,d=Math.hypot(dx,dy);if(d<3.4){me.x=a.x;me.y=a.y;return arrive(a.place,a.then)}
  me.x+=dx/d*3.4;me.y+=dy/d*3.4;feet++;s.step=(feet>>2)%2+1;if(feet%8===1)Sound.play('step')}
+
+/* ---- playing by himself (the things themselves are in play.js) ---- */
+let act=null,lastAct='chess';
+const tell=x=>speak(x,false);
+function stopPlay(){if(!act)return;act=null;me.goal=null;s.step=0;if(ball.how==='held'){ball.how='loose';ball.vx=0;ball.vy=0}if(!until||mood in{dribble:1,shoot:1,moves:1,study:1})set(rest(),{talk:false,hold:0})}
+function play(kind){
+ if(mode!=='hang'||busy)return;stopPlay();const a=act={kind,n:0,wait:0,made:0,shots:0,max:4+Math.random()*4|0};lastAct=kind;
+ if(kind==='hoops')fetchBall();
+ else if(kind==='chess'){if(Chess.over(game))newGame();move('chess',()=>{if(act!==a)return;set('study',{talk:false,hold:0});a.wait=30;a.max=12+Math.random()*10|0;tell(pick(SAY.chess))})}
+ else if(kind==='book')move('floor',()=>{if(act!==a)return;a.on=true;a.max=350+Math.random()*300|0;set('study',{talk:false,hold:0})});
+ else move('floor',()=>{if(act!==a)return;a.max=250;set('moves',{talk:false,hold:0});tell(pick(SAY.dance))})}
+const near=x=>Math.max(24,Math.min(L.right,x));
+function fetchBall(){const a=act;a.phase='walk';set('dribble',{talk:false,hold:0});
+ move('floor',()=>{if(act!==a)return;ball.how='held';ball.a=0;const r=rim().x;
+  a.phase='carry';move('floor',()=>{if(act===a){a.phase='aim';a.wait=18+Math.random()*20|0}},near(r+38+Math.random()*Math.min(50,L.right-r-38)))},near(ball.x+17))}
+function endPlay(x){stopPlay();if(x)tell(x);roam=t+100+Math.random()*150|0}
+/* every 50 ms */
+function playFast(){
+ const res=ballStep();
+ if(act?.kind!=='hoops')return;const a=act;
+ if(ball.how==='held'){ball.a+=.22;ball.x=me.x-20;const up=Math.abs(Math.cos(ball.a));ball.y=ground()-up*17;if(up<.2&&!a.low)Sound.play('dribble');a.low=up<.2}
+ if(res){a.shots++;if(res==='in')a.made++;set(res==='in'?'happy':pick(['confused','sad']),{talk:false,hold:2});if(Math.random()<.45)tell(pick(SAY[res]))}
+ if(a.phase==='aim'&&--a.wait<=0){a.phase='shot';set('shoot',{talk:false,hold:0});throwBall(me.x-6,me.y-46,Math.random()<.62)}
+ else if(a.phase==='shot'&&ball.how==='lie'){if(a.shots>=a.max){const w=SAY.end(a.made,a.shots),m=a.made*2>=a.shots?'proud':'calm';endPlay(w);set(m,{talk:false,hold:7})}else fetchBall()}}
+/* every 100 ms */
+function playSlow(){
+ moveAge++;const a=act;if(!a||a.kind==='hoops')return;
+ if(a.kind==='chess'){if(me.place!=='chess')return;if(--a.wait>0){if(a.wait===12&&mood==='study'&&Math.random()<.3)set('think',{talk:false,hold:1.2});return}
+  if(a.n>=a.max){endPlay(pick(SAY.stop));return move('floor')}
+  a.n++;a.wait=28+Math.random()*35|0;const r=chessMove();
+  if(r==='mate'||r==='draw'){endPlay(pick(SAY[r]));return set(r==='mate'?'proud':'confused',{talk:false,hold:9})}
+  if(r&&(r!=='took'||Math.random()<.4)){set({took:'laugh',queen:'shock',check:'idea'}[r],{talk:false,hold:2.5});tell(pick(SAY[r]))}}
+ else if(a.kind==='book'){if(!a.on)return;if(t%60===0)Sound.play('page');if(++a.n>=a.max){endPlay(pick(SAY.book));set('idea',{talk:false,hold:6})}}
+ else if(!me.goal&&(++a.n>=a.max||!Sound.st.music)){endPlay();set('happy',{talk:false,hold:5})}}
 
 /* ---- modes ---- */
 function hang(){mode='hang';studyEnd=0;keep('rockyStudy',0);$('hud').hidden=true;label();go('floor')}
@@ -40,7 +76,7 @@ function wakeUp(){const h=new Date().getHours();hang();set('shock',{talk:false,h
 
 /* ---- touching things ---- */
 function poke(){
- if(talking)return;
+ if(talking)return;stopPlay();
  const n=Date.now();pokes=pokes.filter(p=>n-p<4000);pokes.push(n);Sound.play('pop');
  if(mode==='sleep')return wakeUp();
  if(pokes.length>=5)return set('angry',{loud:true,hold:8});
@@ -48,8 +84,10 @@ function poke(){
  if(mood!=='angry')set(pick(['happy','laugh','confused','idea','calm','proud']),{loud:true})}
 const DO={rock:poke,
  bed:()=>mode==='sleep'?wakeUp():sleep(), desk:()=>mode==='study'?poke():open('p-study'),
- radio:()=>{const on=Sound.toggle('music');toggles();if(mode!=='sleep')speak(on?'Music! My moss is dancing.':'Quiet now. Quiet is also music.')},
- ball:()=>{Sound.play('bounce');if(mode==='hang')set('happy',{talk:false}),speak('Ball! One day we have whole court. I will dunk. Slowly.')},
+ radio:()=>{const on=Sound.toggle('music');toggles();if(mode!=='sleep'){if(on&&mode==='hang'&&!busy)play('dance');else speak(on?'Music! My moss is dancing.':'Quiet now. Quiet is also music.')}},
+ ball:()=>{if(mode!=='hang'||busy)Sound.play('bounce');else if(calm.matches){Sound.play('bounce');speak('Ball! I like ball.')}else if(act?.kind!=='hoops'){speak('Basketball! Watch, watch!');play('hoops')}},
+ chess:()=>{if(mode==='hang'&&act?.kind!=='chess')play('chess')},
+ plant:()=>{if(mode!=='sleep')speak('This is Fern. We are both green on top. Is family.')},
  clock:()=>{Sound.play('tick');speak('Is '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'. Time go only one way. Rude.')},
  window:()=>{const h=new Date().getHours();if(mode!=='sleep')speak(h<5||h>=21?'Dark outside. Light from star is very old. Like me.':'Outside! Big. Bright. No desk there. Strange place.')},
  floor:x=>{if(mode==='hang')go('floor',null,Math.max(24,Math.min(RW-24,x)))},wall(){}};
@@ -71,7 +109,7 @@ $('b-study').onclick=()=>mode==='study'?(hang(),set('calm',{talk:false}),speak('
 $('b-sleep').onclick=()=>mode==='sleep'?wakeUp():sleep();
 $('b-menu').onclick=()=>open('p-menu');
 $('p-study').onclick=e=>{const b=e.target.closest('[data-min]');if(b){open('');study(+b.dataset.min)}};
-$('moods').innerHTML=Object.entries(M).filter(([k])=>k!=='study'&&k!=='listen').map(([k,m])=>`<button type="button" id="m-${k}" data-k="${k}">${m.t}</button>`).join('');
+$('moods').innerHTML=Object.entries(M).filter(([k,m])=>k!=='study'&&k!=='listen'&&!m.hide).map(([k,m])=>`<button type="button" id="m-${k}" data-k="${k}">${m.t}</button>`).join('');
 $('moods').onclick=e=>{const b=e.target.closest('button');if(b){open('');set(b.dataset.k,{loud:true})}};
 const toggles=()=>{for(const k of['sfx','music','amb'])$('t-'+k).setAttribute('aria-pressed',Sound.st[k])};toggles();
 for(const k of['sfx','music','amb'])$('t-'+k).onclick=()=>{Sound.toggle(k);toggles()};
@@ -104,13 +142,13 @@ function listen(){return new Promise((ok,no)=>{ // gives back the sound of one s
   if(!heard){while(parts.length>1&&parts.length*d>.6)parts.shift();if(sec>9)end(null)}
   else if(still>1.1||parts.length*d>28)end(pack())
  }).then(stop=>{if(over)stop();else{ear=stop;Sound.play('listen')}},e=>{if(!over){over=true;finish=null;Sound.hush(false);$('ear').hidden=true;no(e)}})})}
-let level=0;
+let level=0,doing='hang';
 const said=()=>new Promise(r=>{const i=setInterval(()=>{if(!talking||!typing||(clearSay&&!live)){clearInterval(i);r()}},120)});
 const note=x=>{clearInterval(typing);live=false;clearSay=0;$('say').textContent=x;$('live').textContent=x};
 function stopTalk(){talking=false;busy=false;finish&&finish();label();if(mood==='listen'||mood==='think')set(rest(),{talk:false,hold:0})}
 async function talk(){
  if(talking)return stopTalk();
- if(mode==='sleep')wakeUp();
+ const was=act?.kind;if(mode==='sleep')wakeUp();stopPlay();doing=was||mode;
  talking=busy=true;label();
  if(!await findBrain()&&!brain?.ears){stopTalk();return set('sad',{talk:false}),speak(LINES.none)}
  if(!isSecureContext||!navigator.mediaDevices||!brain.ears){stopTalk();if(brain.ears)location.href='setup.html';else set('sad',{talk:false}),speak(LINES.none);return}
@@ -133,7 +171,7 @@ async function talk(){
 async function answer(q){
  let on=false,j=null;
  try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),200000);
-  const r=await post('api/chat',{messages:[...chat,{role:'user',content:q}],model:$('model').value,think:deep,doing:mode,time:new Date().toLocaleString()},ctl.signal);
+  const r=await post('api/chat',{messages:[...chat,{role:'user',content:q}],model:$('model').value,think:deep,doing,time:new Date().toLocaleString()},ctl.signal);
   if(!r.ok)throw Error('brain');
   const rd=r.body.getReader(),dec=new TextDecoder;let buf='';
   for(;;){const{done,value}=await rd.read();if(!talking){ctl.abort();clearTimeout(to);live=false;return false}if(done)break;buf+=dec.decode(value,{stream:true});const ls=buf.split('\n');buf=ls.pop();
@@ -149,8 +187,8 @@ let lock;async function stay(){if(lock||!navigator.wakeLock||document.hidden)ret
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&talking)stopTalk();stay()});
 function fit(){$('app').style.height=innerHeight+'px';scrollTo(0,0)}
 addEventListener('resize',fit);
-function relay(){const f=RW?me.x/RW:.5;layout();if(me.place==='floor'&&!me.goal){me.x=Math.max(24,Math.min(RW-24,f*RW));me.y=L.front}else if(me.goal){const p=me.goal.place;me.goal.x=p==='floor'?RW/2:L[p].cx;me.goal.y=p==='floor'?L.front:L.base+8}show()}
-function show(){s.sit=me.place!=='floor';const m=mood==='listen'?{...M.listen,moss:level?2:1,eyes:level?'wide':'open'}:M[mood];draw(me.place==='bed'||s.sit&&m.fx==='dots'?{...m,fx:''}:m,t,s);paint(me,t,{sleep:me.place==='bed'&&mode==='sleep',study:me.place==='desk',music:Sound.st.music})}
+function relay(){const f=RW?me.x/RW:.5;layout();if(me.place==='floor'&&!me.goal){me.x=Math.max(24,Math.min(RW-24,f*RW));me.y=L.front}else if(me.goal){const p=me.goal.place;[me.goal.x,me.goal.y]=spot(p)}if(act?.kind==='hoops')stopPlay();ballHome();show()}
+function show(){const read=act?.on;s.sit=me.place!=='floor'||!!read;if(act?.kind==='hoops'&&!me.goal)s.gx=-1;const m=mood==='listen'?{...M.listen,moss:level?2:1,eyes:level?'wide':'open'}:M[mood];draw(me.place==='bed'||s.sit&&m.fx==='dots'?{...m,fx:''}:m,t,s);paint(me,t,{sleep:me.place==='bed'&&mode==='sleep',study:me.place==='desk',read,music:Sound.st.music})}
 function tick(){
  t++;const n=Date.now();
  if(s.shut)s.shut--;else if(t>=blinkAt){s.shut=1;blinkAt=t+22+Math.random()*48|0}
@@ -162,10 +200,10 @@ function tick(){
  if(mode==='sleep'&&me.place==='bed'&&t%45===0)Sound.play('snore');
  if(mode==='hang'&&!busy){const h=new Date().getHours(),idle=n-quiet;
   if(idle>180000&&(h>=23||h<7))sleep();
-  else if(!me.goal&&!until&&t>=roam){roam=t+90+Math.random()*160|0;if(me.place==='floor'&&Math.random()<.7)go('floor',null,24+Math.random()*(RW-48));else set(pick(['think','happy','proud','confused']),{hold:7})}}
- show()}
-fit();layout();me.x=RW/2;me.y=L.front;const ro=new ResizeObserver(relay);ro.observe($('scene'));
+  else if(!act&&!me.goal&&!until&&t>=roam){roam=t+90+Math.random()*160|0;if(idle>15000&&Math.random()<.5)play(pick(['hoops','chess','book',...(Sound.st.music?['dance']:[])].filter(k=>k!==lastAct&&!(k==='hoops'&&calm.matches))));else if(me.place!=='floor'||Math.random()<.7)go('floor',null,24+Math.random()*(L.right-24));else set(pick(['think','happy','proud','confused']),{hold:7})}}
+ playSlow();show()}
+fit();layout();ballHome();me.x=RW/2;me.y=L.front;const ro=new ResizeObserver(relay);ro.observe($('scene'));
 const old=load('rockyStudy',0);if(old>Date.now()){mode='study';studyEnd=old;me.place='desk';mood='study';label();speak('You are back. We still study. Go, go.',false)}else speak('Hello. This is my room now. Good room!',false);
 findBrain();setInterval(()=>{if(!document.hidden)tick()},100);
-setInterval(()=>{if(me.goal&&!document.hidden){walk();show()}},50); // walking runs smoother than the rest
+setInterval(()=>{if(document.hidden)return;const busyBall=ball.how!=='lie'||act?.kind==='hoops';if(me.goal)walk();if(busyBall)playFast();if(me.goal||busyBall)show()},50); // walking runs smoother than the rest
 }
