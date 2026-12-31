@@ -5,8 +5,15 @@ const Sound=(()=>{
  try{Object.assign(st,JSON.parse(localStorage.rockySound||'{}'))}catch(e){}
  const save=()=>{try{localStorage.rockySound=JSON.stringify(st)}catch(e){}};
  const bus=v=>{const n=ac.createGain();n.gain.value=v;n.connect(ac.destination);return n};
- function wake(){try{
-  if(!ac){ac=new(window.AudioContext||webkitAudioContext);fx=bus(1);mus=bus(.55);amb=bus(.5);
+ /* iPhones go quiet after the microphone was used, after a trip to the background, or with the ring switch off.
+    So: ask for normal playback, and build the sound again on the next tap if it may be stuck. */
+ let stale=false,mics=0,seenAt=0,seenTime=-1;
+ const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
+ function wake(tap){try{
+  if(tap&&ac&&!mics){const n=Date.now();if(ac.state==='running'&&n-seenAt>400){if(ac.currentTime===seenTime)stale=true;seenAt=n;seenTime=ac.currentTime}
+   if(stale||ac.state==='closed'){clearInterval(timer);ac.close().catch(()=>{});ac=null;next=0;ambOn=null;seenTime=-1}}
+  if(!mics)session('playback');
+  if(!ac){stale=false;ac=new(window.AudioContext||webkitAudioContext);fx=bus(1);mus=bus(.55);amb=bus(.5);
    noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
    timer=setInterval(loop,120)}
   if(ac.state!=='running')ac.resume().catch(()=>{})}catch(e){}}
@@ -36,10 +43,12 @@ const Sound=(()=>{
   send:t=>{tone(520,t,.07,.08);tone(780,t+.07,.09,.08)}};
  /* listening: hands over small blocks of microphone sound until told to stop */
  async function mic(onBlock){
-  wake();const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  wake();mics++;session('play-and-record');let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){mics--;session('playback');throw e}
   await ac.resume();const src=ac.createMediaStreamSource(stream),p=ac.createScriptProcessor(4096,1,1),mute=ac.createGain();mute.gain.value=0;
   p.onaudioprocess=e=>onBlock(new Float32Array(e.inputBuffer.getChannelData(0)),ac.sampleRate);src.connect(p).connect(mute).connect(ac.destination);
-  return()=>{p.onaudioprocess=null;src.disconnect();p.disconnect();mute.disconnect();stream.getTracks().forEach(t=>t.stop())}}
+  return()=>{p.onaudioprocess=null;src.disconnect();p.disconnect();mute.disconnect();stream.getTracks().forEach(t=>t.stop());mics--;stale=true;session('playback');ac.resume().catch(()=>{})}}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stale=true;else if(ac)ac.resume().catch(()=>{})});
+ for(const e of['pointerup','touchend','click','keydown'])addEventListener(e,()=>wake(true),true); // iPhones only allow sound from a finished tap
  const hush=on=>{if(ac)for(const[b,v]of[[mus,.55],[amb,.5]])b.gain.setTargetAtTime(on?0:v,ac.currentTime,.05)};
  const play=n=>{if(ac&&st.sfx)FX[n](ac.currentTime+.01)};
  const VOICE={sad:220,sleep:180,angry:160,shock:520,idea:480,laugh:460,happy:420,love:400};
