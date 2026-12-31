@@ -45,7 +45,7 @@ const near=x=>Math.max(24,Math.min(L.right,x));
 function fetchBall(){const a=act;a.phase='walk';set('dribble',{talk:false,hold:0});
  move('floor',()=>{if(act!==a)return;ball.how='held';ball.a=0;const r=rim().x;
   a.phase='carry';move('floor',()=>{if(act===a){a.phase='aim';a.wait=18+Math.random()*20|0}},near(r+38+Math.random()*Math.min(50,L.right-r-38)))},near(ball.x+17))}
-function endPlay(x){stopPlay();if(x)tell(x);roam=t+100+Math.random()*150|0}
+function endPlay(x){stopPlay();if(x)tell(x);roam=t+50+Math.random()*110|0}
 /* every 50 ms */
 function playFast(){
  const res=ballStep();
@@ -86,7 +86,7 @@ const DO={rock:poke,
  bed:()=>mode==='sleep'?wakeUp():sleep(), desk:()=>mode==='study'?poke():open('p-study'),
  radio:()=>{const on=Sound.toggle('music');toggles();if(mode!=='sleep'){if(on&&mode==='hang'&&!busy)play('dance');else speak(on?'Music! My moss is dancing.':'Quiet now. Quiet is also music.')}},
  ball:()=>{if(mode!=='hang'||busy)Sound.play('bounce');else if(calm.matches){Sound.play('bounce');speak('Ball! I like ball.')}else if(act?.kind!=='hoops'){speak('Basketball! Watch, watch!');play('hoops')}},
- chess:()=>{if(mode==='hang'&&act?.kind!=='chess')play('chess')},
+ chess:()=>{if(mode==='hang'&&!talking)Duel.setup()},
  plant:()=>{if(mode!=='sleep')speak('This is Fern. We are both green on top. Is family.')},
  clock:()=>{Sound.play('tick');speak('Is '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'. Time go only one way. Rude.')},
  window:()=>{const h=new Date().getHours();if(mode!=='sleep')speak(h<5||h>=21?'Dark outside. Light from star is very old. Like me.':'Outside! Big. Bright. No desk there. Strange place.')},
@@ -109,6 +109,14 @@ $('b-study').onclick=()=>mode==='study'?(hang(),set('calm',{talk:false}),speak('
 $('b-sleep').onclick=()=>mode==='sleep'?wakeUp():sleep();
 $('b-menu').onclick=()=>open('p-menu');
 $('p-study').onclick=e=>{const b=e.target.closest('[data-min]');if(b){open('');study(+b.dataset.min)}};
+/* tell him what to do, by button or by voice. Afterwards he goes on choosing for himself */
+const ORDER={hoops:'Basketball! Watch, watch!',chess:'',book:'Reading time. Shh.',dance:''};
+function tellTo(k){if(k==='duel')return Duel.setup();if(mode!=='hang')hang();
+ if(k==='hoops'&&calm.matches){Sound.play('bounce');return speak('Ball! I like ball.')}
+ if(k==='dance'&&!Sound.st.music){Sound.toggle('music');toggles()}if(ORDER[k])speak(ORDER[k]);play(k)}
+const heard=q=>{q=q.toLowerCase();if(q.split(' ').length>9||/^(what|who|why|how|when|where|did|do you|are you|is |(i|my|we) (?!want|wanna))/.test(q))return'';
+ return/basket ?ball|hoops|shoot (the |some )?ball/.test(q)?'hoops':/chess/.test(q)?(/your ?self|alone|on your own/.test(q)?'chess':'duel'):/^(please |rocky,? |go |now )*(dance|do a dance)|start dancing/.test(q)?'dance':/read (a|your|the|some) ?book|go read/.test(q)?'book':''};
+$('hobbies').onclick=e=>{const b=e.target.closest('button');if(b){open('');tellTo(b.dataset.do)}};
 $('moods').innerHTML=Object.entries(M).filter(([k,m])=>k!=='study'&&k!=='listen'&&!m.hide).map(([k,m])=>`<button type="button" id="m-${k}" data-k="${k}">${m.t}</button>`).join('');
 $('moods').onclick=e=>{const b=e.target.closest('button');if(b){open('');set(b.dataset.k,{loud:true})}};
 const toggles=()=>{for(const k of['sfx','music','amb'])$('t-'+k).setAttribute('aria-pressed',Sound.st[k])};toggles();
@@ -164,6 +172,7 @@ async function talk(){
   if(!talking)break;
   if(!/[a-z0-9]/i.test(q)){set('confused',{talk:false,hold:0});speak('I hear noise, not words. Say again?');await said();continue}
   if(/^(good ?night|good ?bye|bye( bye)?|stop( listening)?|that'?s all)( rocky)?[.!]*$/i.test(q)){stopTalk();return/night/i.test(q)?sleep():(set('happy',{talk:false}),speak('Okay, bye! I sit here. As always.'))}
+  const order=heard(q);if(order){stopTalk();return tellTo(order)}
   note('You: '+q);
   if(!await answer(q)){stopTalk();return}
   await said();await new Promise(r=>setTimeout(r,350))}
@@ -200,10 +209,13 @@ function tick(){
  if(mode==='sleep'&&me.place==='bed'&&t%45===0)Sound.play('snore');
  if(mode==='hang'&&!busy){const h=new Date().getHours(),idle=n-quiet;
   if(idle>180000&&(h>=23||h<7))sleep();
-  else if(!act&&!me.goal&&!until&&t>=roam){roam=t+90+Math.random()*160|0;if(idle>15000&&Math.random()<.5)play(pick(['hoops','chess','book',...(Sound.st.music?['dance']:[])].filter(k=>k!==lastAct&&!(k==='hoops'&&calm.matches))));else if(me.place!=='floor'||Math.random()<.7)go('floor',null,24+Math.random()*(L.right-24));else set(pick(['think','happy','proud','confused']),{hold:7})}}
+  else if(!act&&!me.goal&&!until&&t>=roam){roam=t+50+Math.random()*90|0;if(idle>12000&&Math.random()<.8)play(pick(['hoops','chess','book',...(Sound.st.music?['dance']:[])].filter(k=>k!==lastAct&&!(k==='hoops'&&calm.matches))));else if(me.place!=='floor'||Math.random()<.7)go('floor',null,24+Math.random()*(L.right-24));else set(pick(['think','happy','proud','confused']),{hold:7})}}
  playSlow();show()}
 fit();layout();ballHome();me.x=RW/2;me.y=L.front;const ro=new ResizeObserver(relay);ro.observe($('scene'));
 const old=load('rockyStudy',0);if(old>Date.now()){mode='study';studyEnd=old;me.place='desk';mood='study';label();speak('You are back. We still study. Go, go.',false)}else speak('Hello. This is my room now. Good room!',false);
+window.Rocky={say:x=>speak(x),mood:(k,hold)=>set(k,{talk:false,hold}),is:k=>mood===k,open,play,
+ sit(){stopPlay();if(mode!=='hang')hang();busy=true;me.goal=null;s.step=0;me.place='chess';set('calm',{talk:false,hold:0})},
+ free(){busy=false;quiet=Date.now();roam=t+80;set('calm',{talk:false,hold:0})}};
 findBrain();setInterval(()=>{if(!document.hidden)tick()},100);
 setInterval(()=>{if(document.hidden)return;const busyBall=ball.how!=='lie'||act?.kind==='hoops';if(me.goal)walk();if(busyBall)playFast();if(me.goal||busyBall)show()},50); // walking runs smoother than the rest
 }

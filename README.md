@@ -3,7 +3,8 @@
 A small pixel rock who lives on your desk. He has a room, a desk, a bed, a radio, and moods.
 
 - **Tap** him, **rub** him, or tap the floor, desk, bed, radio, plant, clock or window.
-- Left alone, he **shoots hoops**, **plays chess against himself**, reads, or dances if the radio is on. Tap the hoop or chess table to start him.
+- Left alone, he keeps himself busy: he **shoots hoops**, **plays chess against himself**, reads, or dances if the radio is on. You can also tell him to, in the menu or by voice ("play basketball").
+- Tap the chess table, or say "let's play chess", to **play against him**: easy, medium or hard.
 - **Study** starts a focus timer and he works beside you. **Sleep** puts him to bed.
 - **Talk** lets you chat, using an AI model on your own computer.
 
@@ -27,4 +28,4 @@ Your voice and chat go only to your computer, and your voice is never saved. Kee
 
 - `brain/personality.txt`: how he thinks and talks
 - `rock.js`: his expressions and lines (the `M` list)
-- `room.js`: his room, `play.js`: his hobbies and what he says about them, `chess.js`: the chess rules, `sound.js`: his sounds, `app.js`: what he does
+- `room.js`: his room, `play.js`: his hobbies and what he says about them, `chess.js`: the chess rules and how he thinks, `duel.js`: your game against him, `sound.js`: his sounds, `app.js`: what he does

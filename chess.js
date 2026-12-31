@@ -32,11 +32,28 @@ const Chess=(()=>{
   return{b:b.join(''),w:!s.w,c,e,h:k==='p'||took?0:s.h+1,n:s.n+1,took}}
  const check=(s,w=s.w)=>hit(s.b,s.b.indexOf(w?'K':'k'),!w);
  const moves=s=>raw(s).filter(m=>!check(move(s,m),s.w));
- function over(s){if(!moves(s).length)return check(s)?'mate':'draw';return s.h>=100||s.n>=240||/^[.kK]*$/.test(s.b)?'draw':''}
+ function over(s,tired=true){if(!moves(s).length)return check(s)?'mate':'draw';return s.h>=100||tired&&s.n>=240||/^[.kK]*$/.test(s.b)?'draw':''}
  function worth(s){let v=0;for(let i=0;i<64;i++){const p=s.b[i];if(p==='.')continue;const k=p.toLowerCase(),w=up(p),x=i%8,y=i>>3,mid=6-Math.abs(x-3.5)-Math.abs(y-3.5);
    v+=(w?1:-1)*(VAL[k]+(k==='p'?(w?6-y:y-1)*6+mid:k==='k'?0:mid*4))}return s.w?v:-v}
- function dig(s,d,a,z){const ms=moves(s);if(!ms.length)return check(s)?-9e4-d:0;if(!d)return worth(s);
-  ms.sort((p,q)=>(s.b[q.t]!=='.')-(s.b[p.t]!=='.'));for(const m of ms){const v=-dig(move(s,m),d-1,-z,-a);if(v>=z)return z;if(v>a)a=v}return a}
- function choose(s,depth=1){let best=null,top=-1e9;for(const m of moves(s)){const v=-dig(move(s,m),depth,-1e6,1e6)+Math.random()*25;if(v>top){top=v;best=m}}return best}
+ /* thinking: look ahead, best captures first, and never stop in the middle of a trade */
+ let stop=0,seen=0;const LATE={};
+ const gain=(s,m)=>(s.b[m.t]!=='.'?VAL[s.b[m.t].toLowerCase()]*10-VAL[s.b[m.f].toLowerCase()]+1e4:0)+(m.z==='q'?9e3:0);
+ function trade(s,a,z){let v=worth(s);if(v>=z)return z;if(v>a)a=v;
+  const ms=raw(s).filter(m=>s.b[m.t]!=='.'||m.z==='q').sort((p,q)=>gain(s,q)-gain(s,p));
+  for(const m of ms){if(s.b[m.t].toLowerCase()==='k')return 8e4;const v=-trade(move(s,m),-z,-a);if(v>=z)return z;if(v>a)a=v}return a}
+ function dig(s,d,a,z,far){
+  if((++seen&255)===0&&Date.now()>stop)throw LATE;if(d<=0)return trade(s,a,z);
+  const ms=raw(s).sort((p,q)=>gain(s,q)-gain(s,p));let any=false;
+  for(const m of ms){const n=move(s,m);if(check(n,s.w))continue;any=true;const v=-dig(n,d-1,-z,-a,far+1);if(v>=z)return z;if(v>a)a=v}
+  return any?a:check(s)?far-7e4:0}
+ /* level 0 easy, 1 medium, 2 hard. Easy sees one move ahead and sometimes picks a worse one. */
+ function choose(s,level=1){
+  const wild=[140,30,6][level],deep=[1,2,5][level];let ms=moves(s).map(m=>({m,v:gain(s,m),r:Math.random()*wild}));if(!ms.length)return null;
+  stop=Date.now()+[300,900,2200][level];ms.sort((p,q)=>q.v-p.v);let best=ms[0].m;
+  try{for(let d=1;d<=deep;d++){let a=-1e6;for(const x of ms){const v=-dig(move(s,x.m),d-1,-1e6,wild+1-a,1);x.v=v+x.r;if(x.v>a)a=x.v}
+   ms.sort((p,q)=>q.v-p.v);best=ms[0].m;if(ms[0].v>6e4)break}}catch(e){if(e!==LATE)throw e}
+  return best}
  return{fresh,moves,move,check,over,choose}
 })();
+/* run as a worker, this file only thinks, so the room keeps moving meanwhile */
+if(typeof importScripts==='function')onmessage=e=>postMessage({id:e.data.id,m:Chess.choose(e.data.s,e.data.level)});

@@ -12,7 +12,7 @@ import ears
 ROOT = Path(__file__).resolve().parent.parent
 OLLAMA, LMSTUDIO = "http://127.0.0.1:11434", "http://127.0.0.1:1234"
 FILES = {"index.html": "text/html", "style.css": "text/css", "rock.js": "text/javascript", "sound.js": "text/javascript",
-         "room.js": "text/javascript", "play.js": "text/javascript", "chess.js": "text/javascript", "app.js": "text/javascript", "manifest.webmanifest": "application/manifest+json",
+         "room.js": "text/javascript", "play.js": "text/javascript", "chess.js": "text/javascript", "duel.js": "text/javascript", "app.js": "text/javascript", "manifest.webmanifest": "application/manifest+json",
          "icon-180.png": "image/png", "icon-512.png": "image/png", "setup.html": "text/html"}
 MOODS = "calm happy laugh love think idea confused shock angry sad proud".split()
 local = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never send chat through a proxy
